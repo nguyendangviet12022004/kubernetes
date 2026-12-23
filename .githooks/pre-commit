@@ -1,0 +1,8 @@
+#!/bin/bash
+# Turn on once per clone: make hooks
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+make --no-print-directory lint
+git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+  uv run betterleaks stdin --git-diff --redact

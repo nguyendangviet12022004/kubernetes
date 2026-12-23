@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="DejaVu Sans, Arial, sans-serif" role="img"><title>From the real disk to the disk a VM sees</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#374151"/></marker></defs>
+<rect width="1000" height="560" fill="#ffffff"/>
+<text x="500.0" y="32" font-size="20" text-anchor="middle" fill="#111827" font-weight="bold">From the real disk to the disk a VM sees</text>
+<rect x="150" y="55" width="700" height="54" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
+<text x="500.0" y="78" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">1. Partition /home (ext4)</text>
+<text x="500" y="98" font-size="12" text-anchor="middle" fill="#111827">real space on the laptop&#x27;s SSD</text>
+<polyline points="500,109 500,124" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="125" width="700" height="54" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="2"/>
+<text x="500.0" y="148" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">2. Folder /home/incus-disks</text>
+<text x="500" y="168" font-size="12" text-anchor="middle" fill="#111827">an ordinary folder, owned by root</text>
+<polyline points="500,179 500,194" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="195" width="700" height="54" rx="8" fill="#fff0dd" stroke="#c05621" stroke-width="2"/>
+<text x="500.0" y="218" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">3. Bind mount at /var/lib/incus/disks</text>
+<text x="500" y="238" font-size="12" text-anchor="middle" fill="#111827">the same folder, visible at the path Incus uses</text>
+<polyline points="500,249 500,264" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="265" width="700" height="54" rx="8" fill="#fff0dd" stroke="#c05621" stroke-width="2"/>
+<text x="500.0" y="288" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">4. File k8s.img, up to 50 GiB</text>
+<text x="500" y="308" font-size="12" text-anchor="middle" fill="#111827">created by Incus; grows as data is written</text>
+<polyline points="500,319 500,334" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="335" width="700" height="54" rx="8" fill="#efe9fd" stroke="#6b46c1" stroke-width="2"/>
+<text x="500.0" y="358" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">5. Loop device /dev/loopN</text>
+<text x="500" y="378" font-size="12" text-anchor="middle" fill="#111827">makes the file look like a disk</text>
+<polyline points="500,389 500,404" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="405" width="700" height="54" rx="8" fill="#efe9fd" stroke="#6b46c1" stroke-width="2"/>
+<text x="500.0" y="428" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">6. LVM volume group k8s, thin pool IncusThinPool</text>
+<text x="500" y="448" font-size="12" text-anchor="middle" fill="#111827">hands out space in small pieces, only when it is used</text>
+<polyline points="500,459 500,474" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="475" width="700" height="54" rx="8" fill="#e4f6ea" stroke="#2f855a" stroke-width="2"/>
+<text x="500.0" y="498" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">7. One thin volume per VM, 15 GiB</text>
+<text x="500" y="518" font-size="12" text-anchor="middle" fill="#111827">the VM sees it as /dev/sda</text>
+</svg>

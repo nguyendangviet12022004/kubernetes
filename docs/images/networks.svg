@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" font-family="DejaVu Sans, Arial, sans-serif" role="img"><title>Three address ranges, three different jobs</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#374151"/></marker></defs>
+<rect width="1000" height="470" fill="#ffffff"/>
+<text x="500.0" y="32" font-size="20" text-anchor="middle" fill="#111827" font-weight="bold">Three address ranges, three different jobs</text>
+<rect x="25" y="60" width="950" height="110" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
+<text x="500.0" y="83" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">VM network · 10.20.0.0/24 · created by Incus (doc 02)</text>
+<text x="500.0" y="104" font-size="13" text-anchor="middle" fill="#111827">Real interfaces on the bridge k8sbr0. The laptop is .1, the VMs are .10, .11 and .12.</text>
+<text x="500.0" y="123" font-size="13" text-anchor="middle" fill="#111827">MetalLB later hands out .200 to .220 from this same range.</text>
+<rect x="25" y="200" width="950" height="110" rx="8" fill="#e4f6ea" stroke="#2f855a" stroke-width="2"/>
+<text x="500.0" y="223" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Pod network · 10.244.0.0/16 · created by Calico (doc 04)</text>
+<text x="500.0" y="244" font-size="13" text-anchor="middle" fill="#111827">Every Pod gets one address. Each node owns a /26 block of it.</text>
+<text x="500.0" y="263" font-size="13" text-anchor="middle" fill="#111827">Traffic between nodes is wrapped in an IP-in-IP packet and crosses the VM network.</text>
+<rect x="25" y="340" width="950" height="110" rx="8" fill="#fff0dd" stroke="#c05621" stroke-width="2"/>
+<text x="500.0" y="363" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Service network · 10.96.0.0/12 · created by kubeadm (doc 04)</text>
+<text x="500.0" y="384" font-size="13" text-anchor="middle" fill="#111827">Virtual addresses: no interface owns them.</text>
+<text x="500.0" y="403" font-size="13" text-anchor="middle" fill="#111827">kube-proxy rules on each node rewrite them to the address of a real Pod.</text>
+</svg>
