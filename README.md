@@ -17,7 +17,7 @@ Go back to the clean cluster. Everything done after the snapshot is lost:
 
 ```bash
 make stop
-make restore NAME=clean-1.36
+make restore NAME=clean-1.37     # or clean-1.36, to practise the upgrade
 make start
 ```
 
@@ -36,7 +36,7 @@ On a new machine, after installing Incus and `uv`:
 
 ```bash
 uv sync
-sudo bash scripts/host-prep.sh   # once: storage mount and firewall
+sudo bash scripts/host-prep.sh   # once: firewall rules
 make up                          # VMs, Kubernetes, add-ons
 make check
 ```

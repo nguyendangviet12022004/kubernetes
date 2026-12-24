@@ -25,7 +25,7 @@ Dành cho mọi agent làm theo tài liệu này:
 1. **Xin phép trước khi xoá VM, khôi phục snapshot hoặc dựng lại từ đầu.** Cụm đang có thể chứa bài làm của chủ máy.
 2. **Làm đúng thứ tự.** Mỗi giai đoạn có mục "Đạt khi"; chưa đạt thì dừng và báo, không làm tiếp.
 3. **Không tự chạy `sudo` trên máy chủ.** Gom lệnh thành một khối, đưa chủ máy tự chạy. `sudo` *bên trong VM* thì được.
-4. **Ổ của VM phải nằm trên `/home`**, không để trên `/` (chỉ còn khoảng 9 GB).
+4. **Ổ của VM nằm trên `/`**, trong pool `default` của Incus. Không chuyển về `/home`.
 5. **VM không tự chạy khi mở máy:** luôn giữ `boot.autostart=false`.
 6. **Chỉ có một cụm.** Không dựng lại kind.
 7. **Không đụng tới:** phân vùng NTFS (Windows), context `admin@cka` trong `~/.kube/config`, mã nguồn `~/kobecloud` và `~/devsecops`.
@@ -56,14 +56,11 @@ Dành cho mọi agent làm theo tài liệu này:
 
 ### Lưu trữ
 
-![Lưu trữ](docs/images/luu-tru.svg)
+- Pool `default`, driver `dir`: mỗi ổ VM là một file thường trong `/var/lib/incus/storage-pools/default`, trên phân vùng `/`.
+- Không cần file `.img`, loop device, LVM hay dòng mount nào trong `/etc/fstab`.
+- **Đánh đổi:** mỗi snapshot là một bản chép đầy đủ, nên chậm và tốn chỗ hơn LVM. Xoá snapshot không còn dùng.
 
-- Incus luôn đặt file pool trong `/var/lib/incus/disks`, tức là trên `/`.
-- Ta **bind mount** thư mục `/home/incus-disks` vào đúng chỗ đó. Incus vẫn ghi vào đường dẫn cũ, nhưng dữ liệu thật nằm trên `/home`.
-- Một dòng trong `/etc/fstab` làm việc này tự động mỗi lần mở máy. Mount không tốn RAM hay CPU đáng kể.
-- Bên trong là **LVM thin pool**: snapshot nhanh và chỉ tốn chỗ cho phần thay đổi.
-
-> **Vì sao không dùng btrfs?** Tài liệu Incus ghi không nên dùng pool btrfs cho VM: ổ của VM là một file lớn bị ghi ngẫu nhiên, nên có thể chạm quota dù chưa đầy. LVM cấp thẳng block device cho VM nên tránh được chuyện này.
+> **Lịch sử:** tới 24/12/2026 cụm dùng LVM trong `k8s.img` đặt ở `/home`, vì khi đó `/` chỉ còn 9 GB. Sau khi nới `/` lên 178 GB, chủ máy chọn cách mặc định cho đơn giản.
 
 ## 3. Thông số chốt
 
@@ -95,8 +92,8 @@ Nơi khai báo thật là `group_data/all.py`; đổi ở đó thì sửa luôn 
 | Phần mềm | Phiên bản | Ghi chú |
 |---|---|---|
 | Ubuntu (VM) | 24.04, `images:ubuntu/noble/cloud` | |
-| Kubernetes lúc cài | 1.36.8 (gói `1.36.8-1.1`) | Cố ý thấp hơn đề thi một bản |
-| Kubernetes sau nâng cấp | 1.37.4 (gói `1.37.4-1.1`) | Đề thi CKA đang dùng 1.37 |
+| Kubernetes (`make up`) | 1.37.4 (gói `1.37.4-1.1`) | Đề thi CKA đang dùng 1.37 |
+| Kubernetes để luyện nâng cấp | 1.36.8 (gói `1.36.8-1.1`) | Snapshot `clean-1.36`, hoặc gõ tay theo mục 5 |
 | containerd.io | 2.4.x, kho Docker | |
 | Calico | v3.33.1 | Đã test với k8s 1.35 đến 1.37 |
 | local-path-provisioner | v0.0.39 | StorageClass mặc định |
@@ -224,12 +221,11 @@ Các lệnh bên dưới là bản gõ tay của những việc role làm, dùng
 
 ```bash
 free -h                      # available nên từ 7 GiB
-df -h / /home                # / còn ít nhất 3 GB, /home còn ít nhất 50 GB
+df -h /                      # / còn ít nhất 50 GB
 ls -l /dev/kvm               # phải tồn tại
 id -nG | grep -w incus-admin # user có quyền dùng Incus
 incus storage list           # phải trống
 incus list                   # phải trống
-command -v lvm thin_check    # phải có cả hai
 ip route | grep 10.20.0 || echo "dải mạng còn trống"
 ```
 
@@ -243,22 +239,15 @@ Chủ máy tự chạy trong terminal:
 sudo bash ~/kubernetes/scripts/host-prep.sh
 ```
 
-Script dừng lại nếu Incus đã có dữ liệu, và không làm gì nếu đã chạy rồi. Nó sao lưu `/etc/fstab`, thêm một dòng bind mount, mount ngay, rồi mở `ufw`:
+`ufw` đang bật nên mặc định chặn VM. Script chỉ mở DHCP, DNS và đường ra ngoài cho mạng `k8sbr0`. Chạy lại nhiều lần không sao.
 
-| Phần | Giải thích |
-|---|---|
-| `bind` | Cho một thư mục hiện ra ở đường dẫn thứ hai |
-| `nofail` | Mount lỗi thì máy vẫn khởi động bình thường |
-| `x-systemd.before=incus.service` | Mount xong rồi Incus mới chạy |
-| Ba dòng `ufw` | `ufw` đang bật nên mặc định chặn VM. Chỉ mở DHCP, DNS và đường ra ngoài |
-
-**Đạt khi:** dòng cuối in ra `/var/lib/incus/disks` với nguồn trỏ tới `/home` (dạng `/dev/nvme0n1p8[/incus-disks]`).
+**Đạt khi:** `sudo ufw status` có ba dòng `k8sbr0`.
 
 ### GĐ 2: Pool, mạng và VM
 
 **2.1 Pool và mạng**
 ```bash
-incus storage create k8s lvm size=50GiB
+incus storage create default dir
 incus network create k8sbr0 \
   ipv4.address=10.20.0.1/24 ipv4.nat=true ipv6.address=none \
   ipv4.dhcp.ranges=10.20.0.50-10.20.0.150
@@ -275,7 +264,7 @@ grep -qx '.secrets/' .gitignore 2>/dev/null || echo '.secrets/' >> .gitignore
 **2.3 Profile chung**
 ```bash
 incus profile create k8s
-incus profile device add k8s root disk path=/ pool=k8s size=15GiB
+incus profile device add k8s root disk path=/ pool=default size=15GiB
 incus profile device add k8s eth0 nic network=k8sbr0 name=eth0
 incus profile set k8s limits.cpu=2 boot.autostart=false
 incus profile set k8s cloud-init.user-data - <<EOF
@@ -537,7 +526,7 @@ kubectl wait --for=condition=Ready node --all --timeout=300s
 **Đạt khi:**
 - Mọi kiểm tra trên đúng, và cụm tự hồi phục sau khi bật lại.
 - `make up` lần hai không thay đổi gì.
-- Khởi động lại máy chủ một lần: `findmnt /var/lib/incus/disks` vẫn trỏ về `/home`, `incus list` cho thấy các VM vẫn `STOPPED`.
+- Khởi động lại máy chủ một lần: `incus list` cho thấy các VM vẫn `STOPPED`, `make start` chạy được.
 
 ## 6. Dùng hằng ngày
 
@@ -547,7 +536,7 @@ kubectl wait --for=condition=Ready node --all --timeout=300s
 | Vào một node | `incus exec cp1 -- bash` hoặc SSH user `ubuntu` |
 | Tắt cụm | `make stop` |
 | Xem RAM, IP | `incus list` |
-| Xem chỗ đã dùng | `incus storage info k8s` |
+| Xem chỗ còn trống | `df -h /` |
 
 - **Tắt khi không dùng thì không ảnh hưởng máy:** không tốn RAM hay CPU, chỉ còn chiếm ổ cứng.
 - `make start` mất khoảng 1.5 phút, `make stop` khoảng 10 giây.
@@ -579,6 +568,8 @@ Tạo VM trống bằng GĐ 2, rồi tự gõ GĐ 3 đến GĐ 5, chỉ mở tà
 
 ### Bài 2: Nâng cấp 1.36 lên 1.37
 
+Bắt đầu từ snapshot `clean-1.36`. Khi cụm đang ở 1.36, đừng chạy `make cluster`: code đã khai báo 1.37.4.
+
 Trên `cp1` (root):
 ```bash
 curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key | gpg --dearmor --yes -o /etc/apt/keyrings/kubernetes.gpg
@@ -599,7 +590,7 @@ Sau đó lần lượt `w1`, rồi `w2`:
 3. Trên worker: nâng `kubelet`, `kubectl`, rồi khởi động lại kubelet.
 4. Từ máy chủ: `kubectl uncordon w1`.
 
-`kubectl get nodes` phải hiện v1.37.4 ở cả 3 node. Sửa `kube_minor`, `kube_version` trong `group_data/all.py` cho khớp, nếu không `make cluster` sẽ đòi cài lại bản cũ. Chụp snapshot `clean-1.37` và dùng bản này để luyện tiếp.
+`kubectl get nodes` phải hiện v1.37.4 ở cả 3 node. Sau đó khôi phục `clean-1.37` để luyện tiếp.
 
 ### Bài 3: Control plane nhiều node (HA)
 
@@ -639,14 +630,15 @@ Chụp dữ liệu bằng `etcdctl snapshot save`, xoá thử một namespace, r
 |---|---|---|
 | VM không có IP | `incus list`, `sudo ufw status` | Chạy lại ba dòng `ufw` ở GĐ 1 |
 | VM có IP nhưng không ra Internet | `incus exec w1 -- curl -I https://pkgs.k8s.io` | Kiểm tra `ufw route`; Docker cũng có thể chặn FORWARD; thử tắt VPN Cloudflare WARP |
-| Pool lỗi sau khi mở máy | `findmnt /var/lib/incus/disks` | `sudo mount /var/lib/incus/disks`, rồi `sudo systemctl restart incus` |
+| Pool lỗi sau khi mở máy | `incus storage list` | `sudo systemctl restart incus`, xem `journalctl -u incus` |
 | VM không khởi động | `incus info cp1 --show-log`, `free -h` | Thường do thiếu RAM: đóng bớt tab trình duyệt |
 | SSH báo `Too many authentication failures` | `ssh-add -l` có nhiều key | Thêm `-o IdentitiesOnly=yes` như ở bước 2.5 |
 | Node `NotReady` | `journalctl -u kubelet -n 50` trên node đó | Xem containerd, swap và Calico |
 | `kubeadm init` treo ở bước chờ API | `crictl ps -a`, `crictl logs <id>` (cài `cri-tools` trước, node chưa có sẵn) | Thường do sai cgroup hoặc CRI trong `config.toml` |
+| Mọi worker `NotReady` sau khi chuyển VM sang pool khác (`incus move`, `incus copy`) | `getent hosts k8s-api` trên từng node | Incus ghi lại `/etc/hosts` ở lần bật đầu. Thêm lại dòng `10.20.0.10 k8s-api` trên cả ba node |
 | Node mới join không thấy API | `getent hosts k8s-api` | Thêm lại dòng trong `/etc/hosts` |
 | `EXTERNAL-IP` là `<pending>` | `kubectl -n metallb-system get pods,ipaddresspool` | Áp dụng lại phần cấu hình ở 6.3 |
-| `/home` hoặc pool gần đầy | `incus storage info k8s`, `df -h /home` | Xoá snapshot cũ **trước khi** đầy; pool đầy có thể làm hỏng ổ VM |
+| `/` gần đầy | `df -h /`, `incus snapshot list cp1` | Xoá snapshot cũ **trước khi** đầy; đầy ổ có thể làm hỏng VM và cả máy chủ |
 
 Muốn làm lại kubeadm trên một node: chạy `kubeadm reset -f`, xoá `/etc/cni/net.d`, rồi khởi động lại VM. Nếu có snapshot thì khôi phục snapshot nhanh và sạch hơn.
 
@@ -658,10 +650,10 @@ Muốn làm lại kubeadm trên một node: chạy `kubeadm reset -f`, xoá `/et
 incus list      # xem lại, chỉ xoá đúng các VM của cụm này
 incus delete --force cp1 w1 w2
 incus profile delete k8s
-incus image list                      # image tải về cũng nằm trong pool
+incus image list
 incus image delete <FINGERPRINT>      # lặp lại cho từng image của cụm
 incus network delete k8sbr0
-incus storage delete k8s
+incus storage delete default
 kubectl config delete-context incus-k8s
 kubectl config delete-cluster incus-k8s
 kubectl config delete-user incus-k8s-admin
@@ -669,10 +661,6 @@ kubectl config delete-user incus-k8s-admin
 
 Phần sudo, chỉ chạy khi `incus storage list` đã trống:
 ```bash
-sudo umount /var/lib/incus/disks
-sudo sed -i '\# /var/lib/incus/disks #d' /etc/fstab
-sudo systemctl daemon-reload
-sudo rmdir /home/incus-disks          # báo lỗi nếu còn dữ liệu, khi đó dừng lại
 sudo ufw delete allow in on k8sbr0 to any port 67 proto udp
 sudo ufw delete allow in on k8sbr0 to any port 53
 sudo ufw route delete allow in on k8sbr0
@@ -694,7 +682,7 @@ sudo ufw route delete allow in on k8sbr0
 
 ## Nguồn
 
-- [Incus: LVM](https://linuxcontainers.org/incus/docs/main/reference/storage_lvm/), [Incus: btrfs](https://linuxcontainers.org/incus/docs/main/reference/storage_btrfs/), [Incus: firewall và Docker](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/)
+- [Incus: driver dir](https://linuxcontainers.org/incus/docs/main/reference/storage_dir/), [Incus: firewall và Docker](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/)
 - [Container runtime](https://kubernetes.io/docs/setup/production-environment/container-runtimes/), [Nâng cấp kubeadm](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/), [HA với kubeadm](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/)
 - [Yêu cầu của Calico](https://docs.tigera.io/calico/latest/getting-started/kubernetes/requirements)
 - [Đề cương CKA](https://github.com/cncf/curriculum), [Phiên bản dùng trong kỳ thi](https://docs.linuxfoundation.org/tc-docs/certification/tips-cka-and-ckad)

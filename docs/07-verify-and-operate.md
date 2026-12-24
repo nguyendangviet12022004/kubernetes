@@ -165,7 +165,7 @@ Addresses do not change: the VMs, Services and Traefik keep theirs. Pod addresse
 
 ## Part C: snapshots
 
-A snapshot lets you break the cluster and go back in seconds. Two rules:
+A snapshot lets you break the cluster and go back without rebuilding it. It copies the whole disk of each VM, so it takes a while and uses space on `/`. Two rules:
 - Stop the VMs first, so that etcd is not in the middle of a write.
 - Always snapshot and restore **all three VMs together**. Otherwise the nodes disagree about the state of the cluster.
 
@@ -191,20 +191,7 @@ List them with `incus snapshot list cp1`. Delete one with `incus snapshot delete
 
 ## Part D: after a reboot of the laptop
 
-The VMs stay off, because of `boot.autostart=false`. Check the mount before you start them:
-
-**Run on: laptop**
-```bash
-findmnt /var/lib/incus/disks
-incus storage list
-```
-
-The source must contain `[/incus-disks]` and the pool state must be `CREATED`. If the mount is missing:
-
-```text
-sudo mount /var/lib/incus/disks
-sudo systemctl restart incus
-```
+The VMs stay off, because of `boot.autostart=false`. Start them as in Part B.
 
 ## Shortcuts in this repo
 

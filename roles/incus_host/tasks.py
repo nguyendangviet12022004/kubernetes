@@ -4,8 +4,6 @@ from pathlib import Path
 
 from pyinfra import host, inventory
 from pyinfra.api import deploy
-from pyinfra.api.exceptions import DeployError
-from pyinfra.facts.server import Mounts
 from pyinfra.operations import server
 
 from library import incus
@@ -25,11 +23,7 @@ def cloud_init(public_key: str) -> str:
 def incus_host():
     data = host.data
 
-    # Without this mount the VM disks would fill the small root partition
-    if data.pool_mount not in host.get_fact(Mounts):
-        raise DeployError(f"{data.pool_mount} is not mounted: run scripts/host-prep.sh first")
-
-    incus.storage(name="Storage pool", pool=data.pool_name, driver="lvm", size=data.pool_size)
+    incus.storage(name="Storage pool", pool=data.pool_name, driver=data.pool_driver)
     incus.network(
         name="Network",
         bridge=data.network_name,

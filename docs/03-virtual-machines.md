@@ -42,7 +42,7 @@ A profile is a set of options shared by several VMs. First add the two devices:
 **Run on: laptop**
 ```bash
 incus profile create k8s
-incus profile device add k8s root disk path=/ pool=k8s size=15GiB
+incus profile device add k8s root disk path=/ pool=default size=15GiB
 incus profile device add k8s eth0 nic network=k8sbr0 name=eth0
 incus profile set k8s limits.cpu=2 boot.autostart=false
 ```

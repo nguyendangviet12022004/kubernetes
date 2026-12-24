@@ -35,12 +35,12 @@ def _pairs(config: dict) -> str:
 
 
 @operation()
-def storage(pool: str, driver: str, size: str):
+def storage(pool: str, driver: str):
     """Create a storage pool. An existing pool is left alone."""
     if pool in host.get_fact(IncusObjects, kind="storage"):
         host.noop(f"storage pool {pool} exists")
         return
-    yield f"incus storage create {quote(pool)} {quote(driver)} size={quote(size)}"
+    yield f"incus storage create {quote(pool)} {quote(driver)}"
 
 
 @operation()

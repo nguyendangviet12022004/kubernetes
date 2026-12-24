@@ -1,8 +1,8 @@
 """Ansible: group_vars/all. Settings shared by every group."""
 
 # Kubernetes. After upgrading the cluster by hand, change these two to match it.
-kube_minor = "1.36"
-kube_version = "1.36.8"
+kube_minor = "1.37"
+kube_version = "1.37.4"
 kube_context = "incus-k8s"
 
 # Network

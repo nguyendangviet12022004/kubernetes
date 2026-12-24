@@ -8,7 +8,7 @@ These guides rebuild the exact cluster in this repo using plain Linux commands. 
 
 | # | Guide | Result |
 |---|---|---|
-| 1 | [Host storage](01-host-storage.md) | Incus installed, VM disks stored on `/home` |
+| 1 | [Host storage](01-host-storage.md) | Incus installed, a pool for the VM disks |
 | 2 | [VM network](02-vm-network.md) | A private network with Internet access |
 | 3 | [Virtual machines](03-virtual-machines.md) | `cp1`, `w1`, `w2` running, `ssh cp1` works |
 | 4 | [Kubernetes with kubeadm](04-kubernetes-kubeadm.md) | Three nodes in state `Ready` |
@@ -24,7 +24,7 @@ You need:
 - Ubuntu 26.04 on the laptop, and a user that can run `sudo`.
 - CPU virtualization turned on: `ls /dev/kvm` must print `/dev/kvm`.
 - About 6 GiB of free RAM (`free -h`, column `available`).
-- About 50 GB free on `/home` and 3 GB free on `/` (`df -h / /home`).
+- About 50 GB free on `/` (`df -h /`), more if you keep several snapshots.
 
 Every command block says where to run it:
 
