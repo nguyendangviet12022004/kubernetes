@@ -60,4 +60,5 @@ Every `git commit` then runs two checks, and stops if one fails:
 - Fix formatting with `uv run ruff format .`, then `git add` the files again.
 - If betterleaks is wrong about a line, add the comment `betterleaks:allow` to that line. Do not use `--no-verify`.
 - `make test` runs the unit tests. The hook does not run them.
+- Every push to `main` runs all three (`make leaks`, `make lint`, `make test`) on [GitHub Actions](.github/workflows/ci.yml).
 - `.secrets/` holds the lab's SSH key. Git ignores it. Never commit it.
