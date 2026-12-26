@@ -1,17 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" font-family="DejaVu Sans, Arial, sans-serif" role="img"><title>Kiến trúc cụm: 3 VM Incus trên một máy</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" font-family="DejaVu Sans, Arial, sans-serif" role="img"><title>Cluster architecture: 3 Incus VMs on one machine</title>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#374151"/></marker></defs>
 <rect width="1000" height="640" fill="#ffffff"/>
-<text x="500.0" y="32" font-size="20" text-anchor="middle" fill="#111827" font-weight="bold">Kiến trúc cụm: 3 VM Incus trên một máy</text>
+<text x="500.0" y="32" font-size="20" text-anchor="middle" fill="#111827" font-weight="bold">Cluster architecture: 3 Incus VMs on one machine</text>
 <rect x="20" y="55" width="960" height="500" rx="8" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
-<text x="40" y="80" font-size="14" text-anchor="start" fill="#111827" font-weight="bold">Máy của bạn (Ubuntu 26.04, 12 luồng CPU, 15 GB RAM)</text>
+<text x="40" y="80" font-size="14" text-anchor="start" fill="#111827" font-weight="bold">Your machine (Ubuntu 26.04, 12 CPU threads, 15 GB RAM)</text>
 <rect x="45" y="130" width="190" height="105" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
-<text x="140.0" y="153" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">pyinfra (chạy bằng uv)</text>
-<text x="140.0" y="174" font-size="13" text-anchor="middle" fill="#111827">tạo VM, cài cụm</text>
+<text x="140.0" y="153" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">pyinfra (run with uv)</text>
+<text x="140.0" y="174" font-size="13" text-anchor="middle" fill="#111827">creates VMs, installs cluster</text>
 <text x="140.0" y="193" font-size="13" text-anchor="middle" fill="#111827">make up / make vms</text>
 <rect x="45" y="330" width="190" height="105" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
 <text x="140.0" y="353" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">kubectl</text>
 <text x="140.0" y="374" font-size="13" text-anchor="middle" fill="#111827">context incus-k8s</text>
-<text x="140.0" y="393" font-size="13" text-anchor="middle" fill="#111827">chạy ngay trên máy</text>
+<text x="140.0" y="393" font-size="13" text-anchor="middle" fill="#111827">runs on your machine</text>
 <rect x="330" y="100" width="630" height="435" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="2"/>
 <text x="350" y="124" font-size="15" text-anchor="start" fill="#111827" font-weight="bold">Incus</text>
 <rect x="355" y="145" width="185" height="190" rx="8" fill="#fff0dd" stroke="#c05621" stroke-width="2"/>
@@ -26,27 +26,27 @@
 <text x="652.5" y="168" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">w1 · 10.20.0.11</text>
 <text x="652.5" y="189" font-size="13" text-anchor="middle" fill="#111827">2 vCPU, 1.5 GiB RAM</text>
 <text x="652.5" y="208" font-size="13" text-anchor="middle" fill="#111827">kubelet, containerd</text>
-<text x="652.5" y="227" font-size="13" text-anchor="middle" fill="#111827">Pod ứng dụng</text>
-<text x="652.5" y="246" font-size="13" text-anchor="middle" fill="#111827">Calico (mạng Pod)</text>
+<text x="652.5" y="227" font-size="13" text-anchor="middle" fill="#111827">application Pods</text>
+<text x="652.5" y="246" font-size="13" text-anchor="middle" fill="#111827">Calico (Pod network)</text>
 <rect x="755" y="145" width="185" height="190" rx="8" fill="#e4f6ea" stroke="#2f855a" stroke-width="2"/>
 <text x="847.5" y="168" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">w2 · 10.20.0.12</text>
 <text x="847.5" y="189" font-size="13" text-anchor="middle" fill="#111827">2 vCPU, 1.5 GiB RAM</text>
 <text x="847.5" y="208" font-size="13" text-anchor="middle" fill="#111827">kubelet, containerd</text>
-<text x="847.5" y="227" font-size="13" text-anchor="middle" fill="#111827">Pod ứng dụng</text>
-<text x="847.5" y="246" font-size="13" text-anchor="middle" fill="#111827">Calico (mạng Pod)</text>
+<text x="847.5" y="227" font-size="13" text-anchor="middle" fill="#111827">application Pods</text>
+<text x="847.5" y="246" font-size="13" text-anchor="middle" fill="#111827">Calico (Pod network)</text>
 <rect x="355" y="385" width="585" height="45" rx="8" fill="#efe9fd" stroke="#6b46c1" stroke-width="2"/>
 <text x="647.5" y="408" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Bridge k8sbr0 · 10.20.0.1/24 (NAT)</text>
 <polyline points="447,335 447,383" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
 <polyline points="652,335 652,383" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
 <polyline points="847,335 847,383" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
 <rect x="355" y="460" width="585" height="55" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 5"/>
-<text x="647.5" y="483" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">cp2 · 10.20.0.13  và  cp3 · 10.20.0.14</text>
-<text x="647.5" y="504" font-size="13" text-anchor="middle" fill="#111827">chỉ tạo khi luyện HA</text>
+<text x="647.5" y="483" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">cp2 · 10.20.0.13  and  cp3 · 10.20.0.14</text>
+<text x="647.5" y="504" font-size="13" text-anchor="middle" fill="#111827">created only for HA practice</text>
 <polyline points="235,180 353,180" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
 <text x="294" y="171" font-size="12" text-anchor="middle" fill="#374151">SSH :22</text>
 <polyline points="235,370 300,370 300,290 353,290" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
 <text x="296" y="389" font-size="12" text-anchor="middle" fill="#374151">API :6443</text>
 <rect x="400" y="585" width="495" height="40" rx="8" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
-<text x="647.5" y="608" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Internet (tải gói và image)</text>
+<text x="647.5" y="608" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Internet (package and image downloads)</text>
 <polyline points="940,407 970,407 970,605 897,605" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
 </svg>

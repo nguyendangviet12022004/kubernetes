@@ -28,7 +28,7 @@ make start
 | Read | When |
 |---|---|
 | [docs/README.md](docs/README.md) | You want to build the cluster by hand, with plain Linux commands |
-| [RUNBOOK.md](RUNBOOK.md) (Vietnamese) | You want the design, the pyinfra build, CKA exercises, troubleshooting or removal |
+| [RUNBOOK.md](RUNBOOK.md) | You want the design, the pyinfra build, CKA exercises, troubleshooting or removal |
 
 ## Build with pyinfra
 

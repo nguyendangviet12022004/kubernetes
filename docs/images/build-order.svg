@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" width="1000" height="430" font-family="DejaVu Sans, Arial, sans-serif" role="img"><title>Cluster build order: pass each check before the next stage</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#374151"/></marker></defs>
+<rect width="1000" height="430" fill="#ffffff"/>
+<text x="500.0" y="32" font-size="20" text-anchor="middle" fill="#111827" font-weight="bold">Cluster build order: pass each check before the next stage</text>
+<rect x="25" y="70" width="205" height="95" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
+<text x="127.5" y="93" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 0</text>
+<text x="127.5" y="114" font-size="13" text-anchor="middle" fill="#111827">Check the machine</text>
+<text x="127.5" y="133" font-size="13" text-anchor="middle" fill="#111827">RAM, disk, KVM</text>
+<polyline points="230,117 268,117" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="270" y="70" width="205" height="95" rx="8" fill="#fff0dd" stroke="#c05621" stroke-width="2"/>
+<text x="372.5" y="93" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 1</text>
+<text x="372.5" y="114" font-size="13" text-anchor="middle" fill="#111827">Prepare the host</text>
+<text x="372.5" y="133" font-size="13" text-anchor="middle" fill="#111827">needs sudo, once</text>
+<polyline points="475,117 513,117" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="515" y="70" width="205" height="95" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
+<text x="617.5" y="93" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 2</text>
+<text x="617.5" y="114" font-size="13" text-anchor="middle" fill="#111827">Pool, network, VMs</text>
+<text x="617.5" y="133" font-size="13" text-anchor="middle" fill="#111827">make vms</text>
+<polyline points="720,117 758,117" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="760" y="70" width="205" height="95" rx="8" fill="#e3efff" stroke="#2b6cb0" stroke-width="2"/>
+<text x="862.5" y="93" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 3</text>
+<text x="862.5" y="114" font-size="13" text-anchor="middle" fill="#111827">Prepare the nodes</text>
+<text x="862.5" y="133" font-size="13" text-anchor="middle" fill="#111827">containerd, kubeadm</text>
+<rect x="25" y="220" width="205" height="95" rx="8" fill="#e4f6ea" stroke="#2f855a" stroke-width="2"/>
+<text x="127.5" y="243" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 4</text>
+<text x="127.5" y="264" font-size="13" text-anchor="middle" fill="#111827">kubeadm init</text>
+<text x="127.5" y="283" font-size="13" text-anchor="middle" fill="#111827">cp1 and Calico</text>
+<polyline points="230,267 268,267" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="270" y="220" width="205" height="95" rx="8" fill="#e4f6ea" stroke="#2f855a" stroke-width="2"/>
+<text x="372.5" y="243" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 5</text>
+<text x="372.5" y="264" font-size="13" text-anchor="middle" fill="#111827">Join the workers</text>
+<text x="372.5" y="283" font-size="13" text-anchor="middle" fill="#111827">3 nodes Ready</text>
+<polyline points="475,267 513,267" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="515" y="220" width="205" height="95" rx="8" fill="#e4f6ea" stroke="#2f855a" stroke-width="2"/>
+<text x="617.5" y="243" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 6</text>
+<text x="617.5" y="264" font-size="13" text-anchor="middle" fill="#111827">Add-ons</text>
+<text x="617.5" y="283" font-size="13" text-anchor="middle" fill="#111827">storage, LB, Gateway</text>
+<polyline points="720,267 758,267" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="760" y="220" width="205" height="95" rx="8" fill="#efe9fd" stroke="#6b46c1" stroke-width="2"/>
+<text x="862.5" y="243" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">Stage 7</text>
+<text x="862.5" y="264" font-size="13" text-anchor="middle" fill="#111827">Acceptance checks</text>
+<text x="862.5" y="283" font-size="13" text-anchor="middle" fill="#111827">snapshot &quot;clean&quot;</text>
+<polyline points="862,165 862,192 127,192 127,218" fill="none" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+<rect x="25" y="345" width="450" height="60" rx="8" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
+<text x="250.0" y="368" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">make vms stops after Stage 2</text>
+<text x="250.0" y="389" font-size="13" text-anchor="middle" fill="#111827">you type kubeadm yourself for exam practice</text>
+<rect x="525" y="345" width="450" height="60" rx="8" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
+<text x="750.0" y="368" font-size="14" text-anchor="middle" fill="#111827" font-weight="bold">make up runs Stages 2 to 6</text>
+<text x="750.0" y="389" font-size="13" text-anchor="middle" fill="#111827">a ready cluster for practising other topics</text>
+</svg>

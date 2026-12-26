@@ -1,153 +1,153 @@
-# Runbook: cụm Kubernetes trên Incus để luyện CKA
+# Runbook: a Kubernetes cluster on Incus for CKA practice
 
-Tài liệu này đủ để một người hoặc một agent khác dựng cụm từ đầu, bật/tắt, làm hỏng rồi khôi phục, và gỡ sạch.
+This document is enough for another person or agent to build the cluster from scratch, start and stop it, break it and restore it, and remove it completely.
 
-> **Trạng thái (23/12/2026):** cụm đã dựng và chạy tốt trên 3 VM. Đã thử thật: dựng từ đầu, chạy lại không đổi gì, tắt/bật, chụp/khôi phục snapshot, DNS, NetworkPolicy, PVC, Ingress, Gateway API. **Chưa thử:** khởi động lại máy chủ, các bài luyện ở mục 7, gỡ sạch ở mục 9.
+> **Status (23/12/2026):** the cluster is built and runs well on 3 VMs. Actually tested: building from scratch, re-running with no changes, stop/start, taking/restoring snapshots, DNS, NetworkPolicy, PVC, Ingress, Gateway API. **Not tested yet:** rebooting the host, the exercises in section 7, the full removal in section 9.
 
-> **Muốn tự gõ tay từ con số 0?** Xem [docs/README.md](docs/README.md): 7 bài hướng dẫn bằng tiếng Anh, chỉ dùng lệnh Linux, có giải thích về mount, mạng và quyền kubeconfig.
+> **Want to type everything by hand from zero?** See [docs/README.md](docs/README.md): 7 guides that use only Linux commands and explain mounts, networking and kubeconfig permissions.
 
-## Mục lục
-1. [Quy tắc bắt buộc](#1-quy-tắc-bắt-buộc)
-2. [Kiến trúc](#2-kiến-trúc)
-3. [Thông số chốt](#3-thông-số-chốt)
-4. [Trình tự và cấu trúc project](#4-trình-tự-và-cấu-trúc-project)
-5. [Các bước dựng cụm](#5-các-bước-dựng-cụm)
-6. [Dùng hằng ngày](#6-dùng-hằng-ngày)
-7. [Bài luyện CKA](#7-bài-luyện-cka)
-8. [Xử lý sự cố](#8-xử-lý-sự-cố)
-9. [Gỡ sạch](#9-gỡ-sạch)
-10. [Bảng tiến độ](#10-bảng-tiến-độ)
+## Contents
+1. [Mandatory rules](#1-mandatory-rules)
+2. [Architecture](#2-architecture)
+3. [Fixed parameters](#3-fixed-parameters)
+4. [Build order and project structure](#4-build-order-and-project-structure)
+5. [Building the cluster](#5-building-the-cluster)
+6. [Daily use](#6-daily-use)
+7. [CKA exercises](#7-cka-exercises)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Complete removal](#9-complete-removal)
+10. [Progress](#10-progress)
 
-## 1. Quy tắc bắt buộc
+## 1. Mandatory rules
 
-Dành cho mọi agent làm theo tài liệu này:
+For every agent that follows this document:
 
-1. **Xin phép trước khi xoá VM, khôi phục snapshot hoặc dựng lại từ đầu.** Cụm đang có thể chứa bài làm của chủ máy.
-2. **Làm đúng thứ tự.** Mỗi giai đoạn có mục "Đạt khi"; chưa đạt thì dừng và báo, không làm tiếp.
-3. **Không tự chạy `sudo` trên máy chủ.** Gom lệnh thành một khối, đưa chủ máy tự chạy. `sudo` *bên trong VM* thì được.
-4. **Ổ của VM nằm trên `/`**, trong pool `default` của Incus. Không chuyển về `/home`.
-5. **VM không tự chạy khi mở máy:** luôn giữ `boot.autostart=false`.
-6. **Chỉ có một cụm.** Không dựng lại kind.
-7. **Không đụng tới:** phân vùng NTFS (Windows), context `admin@cka` trong `~/.kube/config`, mã nguồn `~/kobecloud` và `~/devsecops`.
-8. **Không đổi phiên bản ở mục 3** nếu chưa kiểm tra tương thích và chưa ghi lại lý do.
-9. **Không commit bí mật:** `.secrets/` (SSH key, kubeconfig) phải nằm trong `.gitignore`.
-10. Chạy các khối lệnh bằng `bash`, không dán thẳng vào `zsh`: máy này có alias dễ gây nhầm (`sleep` là lệnh ngủ máy, `k` đã bị gán).
+1. **Ask permission before deleting VMs, restoring a snapshot or rebuilding from scratch.** The current cluster may contain the machine owner's work.
+2. **Follow the order.** Each stage has a "Done when" item; if it is not met, stop and report it instead of continuing.
+3. **Never run `sudo` on the host yourself.** Collect the commands into one block and give it to the machine owner to run. `sudo` *inside a VM* is fine.
+4. **VM disks live on `/`**, in the Incus `default` pool. Do not move them back to `/home`.
+5. **VMs do not start when the machine boots:** always keep `boot.autostart=false`.
+6. **There is only one cluster.** Do not bring kind back.
+7. **Do not touch:** the NTFS (Windows) partitions, the `admin@cka` context in `~/.kube/config`, or the source code in `~/kobecloud` and `~/devsecops`.
+8. **Do not change the versions in section 3** without checking compatibility and writing down the reason.
+9. **Do not commit secrets:** `.secrets/` (SSH key, kubeconfig) must be in `.gitignore`.
+10. Run the command blocks with `bash`; do not paste them straight into `zsh`. This machine has confusing aliases (`sleep` suspends the machine, `k` is already taken).
 
-## 2. Kiến trúc
+## 2. Architecture
 
-![Kiến trúc cụm](docs/images/kien-truc.svg)
+![Cluster architecture](docs/images/architecture.svg)
 
-### Từng thành phần làm gì
+### What each component does
 
-| Thành phần | Vai trò | Vì sao chọn |
+| Component | Role | Why it was chosen |
 |---|---|---|
-| Incus | Tạo và quản lý VM | Đã cài sẵn, có snapshot |
-| VM (không phải container) | Mỗi node là một máy Linux thật | Luyện được kubelet, systemd, kernel, SSH như đề thi |
-| pyinfra + uv | Tự động hoá bằng Python | Code đọc được, chạy lại nhiều lần an toàn |
-| kubeadm | Cài và nâng cấp cụm | Có trong đề cương CKA |
-| containerd | Chạy container | Lấy từ kho Docker để có bản 2.x; bản trong kho Ubuntu 24.04 là 1.6, quá cũ |
-| Calico | Mạng Pod | Hỗ trợ NetworkPolicy |
+| Incus | Creates and manages VMs | Already installed, has snapshots |
+| VMs (not containers) | Each node is a real Linux machine | Lets you practise kubelet, systemd, kernel and SSH as in the exam |
+| pyinfra + uv | Automation in Python | Readable code, safe to re-run many times |
+| kubeadm | Installs and upgrades the cluster | Part of the CKA curriculum |
+| containerd | Runs containers | Taken from the Docker repository to get 2.x; the Ubuntu 24.04 repository has 1.6, which is too old |
+| Calico | Pod network | Supports NetworkPolicy |
 
-### Mạng
+### Network
 
-- `k8sbr0` là switch ảo của riêng cụm. Máy bạn là `10.20.0.1`, các VM ra Internet qua NAT.
-- Từ máy bạn gọi thẳng được IP của VM. Máy khác trong Wi-Fi không thấy cụm.
-- Tên `k8s-api` trỏ về `cp1`. `kubeadm init` dùng tên này thay cho IP, nhờ vậy sau này mới thêm được `cp2`, `cp3`.
+- `k8sbr0` is the cluster's own virtual switch. Your machine is `10.20.0.1`; the VMs reach the Internet through NAT.
+- Your machine can reach the VM IPs directly. Other machines on the Wi-Fi cannot see the cluster.
+- The name `k8s-api` points to `cp1`. `kubeadm init` uses this name instead of an IP, which is what makes it possible to add `cp2` and `cp3` later.
 
-### Lưu trữ
+### Storage
 
-- Pool `default`, driver `dir`: mỗi ổ VM là một file thường trong `/var/lib/incus/storage-pools/default`, trên phân vùng `/`.
-- Không cần file `.img`, loop device, LVM hay dòng mount nào trong `/etc/fstab`.
-- **Đánh đổi:** mỗi snapshot là một bản chép đầy đủ, nên chậm và tốn chỗ hơn LVM. Xoá snapshot không còn dùng.
+- Pool `default`, driver `dir`: each VM disk is a regular file in `/var/lib/incus/storage-pools/default`, on the `/` partition.
+- No `.img` file, loop device, LVM or mount line in `/etc/fstab` is needed.
+- **Trade-off:** each snapshot is a full copy, so it is slower and takes more space than LVM. Delete snapshots you no longer use.
 
-> **Lịch sử:** tới 24/12/2026 cụm dùng LVM trong `k8s.img` đặt ở `/home`, vì khi đó `/` chỉ còn 9 GB. Sau khi nới `/` lên 178 GB, chủ máy chọn cách mặc định cho đơn giản.
+> **History:** until 24/12/2026 the cluster used LVM inside `k8s.img` on `/home`, because `/` had only 9 GB left at the time. After `/` was extended to 178 GB, the machine owner chose the default approach for simplicity.
 
-## 3. Thông số chốt
+## 3. Fixed parameters
 
-### Máy ảo
+### Virtual machines
 
-| VM | IP | vCPU | RAM | Ổ tối đa | Khi nào chạy |
+| VM | IP | vCPU | RAM | Max disk | When it runs |
 |---|---|---|---|---|---|
-| `cp1` | 10.20.0.10 | 2 | 2560 MiB | 15 GiB | luôn có |
-| `w1` | 10.20.0.11 | 2 | 1536 MiB | 15 GiB | luôn có |
-| `w2` | 10.20.0.12 | 2 | 1536 MiB | 15 GiB | luôn có |
-| `cp2`, `cp3` | 10.20.0.13, .14 | 2 | 2560 MiB | 15 GiB | chỉ khi luyện HA |
+| `cp1` | 10.20.0.10 | 2 | 2560 MiB | 15 GiB | always present |
+| `w1` | 10.20.0.11 | 2 | 1536 MiB | 15 GiB | always present |
+| `w2` | 10.20.0.12 | 2 | 1536 MiB | 15 GiB | always present |
+| `cp2`, `cp3` | 10.20.0.13, .14 | 2 | 2560 MiB | 15 GiB | only for HA practice |
 
-Tổng khi bật 3 VM: tối đa 5.5 GiB RAM (lúc rảnh, `kubectl top` đo được khoảng 2.8 GiB). Khi tắt: 0 RAM, 0 CPU.
+Total with 3 VMs running: at most 5.5 GiB RAM (`kubectl top` measured about 2.8 GiB when idle). When stopped: 0 RAM, 0 CPU.
 
-### Mạng
+### Network ranges
 
-| Dải | Dùng cho |
+| Range | Used for |
 |---|---|
 | 10.20.0.0/24 | VM |
-| 10.20.0.50 - 10.20.0.150 | DHCP của Incus |
-| 10.20.0.200 - 10.20.0.220 | MetalLB (Service kiểu LoadBalancer) |
+| 10.20.0.50 - 10.20.0.150 | Incus DHCP |
+| 10.20.0.200 - 10.20.0.220 | MetalLB (LoadBalancer Services) |
 | 10.244.0.0/16 | Pod |
-| 10.96.0.0/12 | Service (mặc định của kubeadm) |
+| 10.96.0.0/12 | Services (kubeadm default) |
 
-### Phiên bản
+### Versions
 
-Nơi khai báo thật là `group_data/all.py`; đổi ở đó thì sửa luôn bảng này.
+The real source is `group_data/all.py`; if you change a version there, update this table too.
 
-| Phần mềm | Phiên bản | Ghi chú |
+| Software | Version | Notes |
 |---|---|---|
 | Ubuntu (VM) | 24.04, `images:ubuntu/noble/cloud` | |
-| Kubernetes (`make up`) | 1.37.4 (gói `1.37.4-1.1`) | Đề thi CKA đang dùng 1.37 |
-| Kubernetes để luyện nâng cấp | 1.36.8 (gói `1.36.8-1.1`) | Snapshot `clean-1.36`, hoặc gõ tay theo mục 5 |
-| containerd.io | 2.4.x, kho Docker | |
-| Calico | v3.33.1 | Đã test với k8s 1.35 đến 1.37 |
-| local-path-provisioner | v0.0.39 | StorageClass mặc định |
-| metrics-server | v0.9.2 | Cho `kubectl top` và HPA |
+| Kubernetes (`make up`) | 1.37.4 (package `1.37.4-1.1`) | The CKA exam currently uses 1.37 |
+| Kubernetes for upgrade practice | 1.36.8 (package `1.36.8-1.1`) | Snapshot `clean-1.36`, or type it by hand from section 5 |
+| containerd.io | 2.4.x, Docker repository | |
+| Calico | v3.33.1 | Tested with k8s 1.35 to 1.37 |
+| local-path-provisioner | v0.0.39 | Default StorageClass |
+| metrics-server | v0.9.2 | For `kubectl top` and HPA |
 | MetalLB | v0.16.2 | |
-| Gateway API CRD | v1.7.1 | Traefik v3.8.2 được build với bản 1.7 |
-| Traefik (chart) | 43.3.1 | Một phần mềm lo cả Ingress và Gateway API |
+| Gateway API CRD | v1.7.1 | Traefik v3.8.2 is built against 1.7 |
+| Traefik (chart) | 43.3.1 | One piece of software handles both Ingress and Gateway API |
 | pyinfra | 3.11.3 | |
 
-## 4. Trình tự và cấu trúc project
+## 4. Build order and project structure
 
-![Trình tự dựng cụm](docs/images/trinh-tu.svg)
+![Cluster build order](docs/images/build-order.svg)
 
-### Cây thư mục
+### Directory tree
 
 ```
 ~/kubernetes/
-├── inventory.py                 máy nào, IP nào, thuộc nhóm nào
-├── group_data/                  biến theo nhóm
-│   ├── all.py                     phiên bản, mạng, addon
-│   ├── hypervisor.py              pool, image, cấu hình VM
-│   └── k8s.py                     cách SSH vào VM
-├── playbooks/                   điểm chạy, chỉ gọi role
-│   ├── vms.py                     GĐ 2
-│   ├── cluster.py                 GĐ 3, 4 và join worker
-│   └── addons.py                  kubeconfig và GĐ 6
-├── roles/                       mỗi thư mục lo một việc
-│   ├── incus_host/tasks.py        pool, mạng, profile, VM
-│   ├── base/tasks.py              hosts, swap, module, sysctl
+├── inventory.py                 which machines, their IPs and groups
+├── group_data/                  variables per group
+│   ├── all.py                     versions, network, add-ons
+│   ├── hypervisor.py              pool, image, VM settings
+│   └── k8s.py                     how to SSH into the VMs
+├── playbooks/                   entry points, they only call roles
+│   ├── vms.py                     Stage 2
+│   ├── cluster.py                 Stages 3, 4 and joining the workers
+│   └── addons.py                  kubeconfig and Stage 6
+├── roles/                       each folder does one job
+│   ├── incus_host/tasks.py        pool, network, profile, VMs
+│   ├── base/tasks.py              hosts, swap, modules, sysctl
 │   ├── containerd/                tasks.py, files/config.toml
 │   ├── kube_packages/tasks.py     kubelet, kubeadm, kubectl
 │   ├── control_plane/tasks.py     kubeadm init, Calico
 │   ├── worker/tasks.py            kubeadm join
 │   ├── kubeconfig/                tasks.py, files/merge.sh
 │   └── addons/                    tasks.py, files/metallb-pool.yaml
-├── library/                     hàm dùng lại giữa các role
-│   ├── incus.py                   đọc trạng thái và tạo/sửa object Incus
-│   ├── apt_source.py              thêm kho APT có chữ ký
-│   └── kube.py                    ensure(): chỉ chạy khi cụm còn thiếu
+├── library/                     functions shared between roles
+│   ├── incus.py                   reads state and creates/updates Incus objects
+│   ├── apt_source.py              adds a signed APT repository
+│   └── kube.py                    ensure(): runs only when the cluster lacks something
 ├── scripts/
-│   ├── host-prep.sh               GĐ 1, cần sudo
-│   ├── wait-ready.sh              chờ cụm hồi phục, `make start` gọi
-│   └── check.sh                   GĐ 7
-├── tests/test_project.py        kiểm tra IP, phiên bản, hàm so sánh
-├── docs/                        hướng dẫn dựng tay (tiếng Anh) và hình
-├── .githooks/pre-commit         ruff và betterleaks trước mỗi commit
-├── Makefile                     lệnh ngắn cho mọi việc
-├── pyproject.toml, uv.lock      thư viện và phiên bản khoá
-└── .secrets/                    SSH key, known_hosts (không commit)
+│   ├── host-prep.sh               Stage 1, needs sudo
+│   ├── wait-ready.sh              waits for the cluster to recover, called by `make start`
+│   └── check.sh                   Stage 7
+├── tests/test_project.py        checks IPs, versions and the comparison function
+├── docs/                        guides for building by hand, and diagrams
+├── .githooks/pre-commit         ruff and betterleaks before every commit
+├── Makefile                     short commands for everything
+├── pyproject.toml, uv.lock      libraries and locked versions
+└── .secrets/                    SSH key, known_hosts (not committed)
 ```
 
-### Đối chiếu với Ansible
+### Comparison with Ansible
 
-| Ansible | Project này |
+| Ansible | This project |
 |---|---|
 | `inventory/hosts` | `inventory.py` |
 | `[k8s:children]` | `k8s = control_plane + workers` |
@@ -155,97 +155,97 @@ Nơi khai báo thật là `group_data/all.py`; đổi ở đó thì sửa luôn 
 | `playbooks/*.yml` | `playbooks/*.py` |
 | `roles/x/tasks/main.yml` | `roles/x/tasks.py` |
 | `roles/x/files/` | `roles/x/files/` |
-| `library/` (module tự viết) | `library/` |
+| `library/` (custom modules) | `library/` |
 | `site.yml` | `make up` |
-| handler / `notify` | `_if=<thao tác>.did_change` |
-| `when:` | `if` của Python, dựa trên `host.get_fact(...)` |
+| handler / `notify` | `_if=<operation>.did_change` |
+| `when:` | Python `if`, based on `host.get_fact(...)` |
 | `--check` | `--dry` |
 | `--limit` | `--limit` |
 
-### Nhóm máy
+### Host groups
 
-| Nhóm | Gồm | Dùng cho |
+| Group | Members | Used for |
 |---|---|---|
-| `hypervisor` | `@local` (máy bạn) | Incus, kubectl, helm |
+| `hypervisor` | `@local` (your machine) | Incus, kubectl, helm |
 | `control_plane` | `cp1` | `kubeadm init` |
 | `workers` | `w1`, `w2` | `kubeadm join` |
-| `k8s` | `control_plane` + `workers` | Phần chung của mọi node |
+| `k8s` | `control_plane` + `workers` | Everything common to all nodes |
 
-Playbook phải chạy kèm `--limit`, vì lúc tạo VM thì chưa có gì để SSH vào. `Makefile` đã làm sẵn việc này.
+Playbooks must be run with `--limit`, because when the VMs are being created there is nothing to SSH into yet. The `Makefile` already does this.
 
-### Thư viện
+### Libraries
 
-| Gói | Để làm gì |
+| Package | Purpose |
 |---|---|
-| `pyinfra` | Tự động hoá |
-| `ruff` (dev) | Kiểm tra và định dạng code |
-| `pytest` (dev) | Chạy test |
-| `betterleaks-cli` (dev) | Tìm key, token, mật khẩu lọt vào git |
+| `pyinfra` | Automation |
+| `ruff` (dev) | Checks and formats code |
+| `pytest` (dev) | Runs the tests |
+| `betterleaks-cli` (dev) | Finds keys, tokens and passwords that slipped into git |
 
-Trên máy mới chỉ cần `uv sync`, rồi `make hooks`.
+On a new machine you only need `uv sync`, then `make hooks`.
 
 ### Makefile
 
-| Lệnh | Việc |
+| Command | What it does |
 |---|---|
-| `make help` | Liệt kê các lệnh |
-| `make vms` | GĐ 2: chỉ tạo VM trống để tự gõ kubeadm |
-| `make cluster` | GĐ 3 đến 5: cài Kubernetes |
-| `make addons` | Nối kubectl và GĐ 6 |
-| `make up` | Cả ba lệnh trên |
-| `make start` / `make stop` | Bật / tắt cụm |
-| `make check` | GĐ 7 |
-| `make snapshot NAME=x` / `make restore NAME=x` | Chụp / khôi phục cả cụm, khi đã `make stop` |
-| `make destroy` | Xoá VM và snapshot, có hỏi xác nhận |
-| `make lint` / `make test` | Kiểm tra code |
-| `make leaks` | Quét lịch sử git tìm bí mật bị lộ |
-| `make hooks` | Bật kiểm tra tự động trước mỗi commit (một lần cho mỗi bản clone) |
+| `make help` | Lists the commands |
+| `make vms` | Stage 2: only creates empty VMs, so you can type kubeadm yourself |
+| `make cluster` | Stages 3 to 5: installs Kubernetes |
+| `make addons` | Connects kubectl and runs Stage 6 |
+| `make up` | All three commands above |
+| `make start` / `make stop` | Starts / stops the cluster |
+| `make check` | Stage 7 |
+| `make snapshot NAME=x` / `make restore NAME=x` | Snapshots / restores the whole cluster, after `make stop` |
+| `make destroy` | Deletes the VMs and snapshots, after asking for confirmation |
+| `make lint` / `make test` | Checks the code |
+| `make leaks` | Scans the git history for leaked secrets |
+| `make hooks` | Turns on the automatic checks before every commit (once per clone) |
 
-### Quy ước khi sửa code
+### Conventions for changing the code
 
-- **Thêm VM worker:** thêm một dòng vào `workers` trong `inventory.py`, chạy `make vms cluster`.
-- **Thêm role:** tạo `roles/<tên>/tasks.py` có một hàm gắn `@deploy("...")`, rồi gọi hàm đó trong playbook.
-- **Biến** đặt ở `group_data/`, không ghi cứng trong role.
-- **Chỉ đưa vào `library/`** thứ có từ hai role dùng, hoặc là module cho một công cụ như Incus.
-- **Chạy lại phải an toàn:** đọc trạng thái trước, chỉ thay đổi khi còn thiếu.
-- Trước khi commit: `make lint test`. Hook tự chạy ruff và betterleaks; có lỗi thì commit bị chặn.
-- Không dùng `git commit --no-verify` để bỏ qua betterleaks. Nếu nó báo nhầm, thêm chú thích `betterleaks:allow` ở đúng dòng đó.
+- **Add a worker VM:** add one line to `workers` in `inventory.py`, then run `make vms cluster`.
+- **Add a role:** create `roles/<name>/tasks.py` with one function decorated with `@deploy("...")`, then call that function in a playbook.
+- **Variables** go in `group_data/`; do not hard-code them in roles.
+- **Only put in `library/`** things used by two or more roles, or modules for a tool such as Incus.
+- **Re-running must be safe:** read the state first, and change only what is missing.
+- Before committing: `make lint test`. The hook runs ruff and betterleaks automatically; if either finds an error, the commit is blocked.
+- Do not use `git commit --no-verify` to skip betterleaks. If it reports a false positive, add a `betterleaks:allow` comment on that exact line.
 
-## 5. Các bước dựng cụm
+## 5. Building the cluster
 
-**Đường nhanh:** GĐ 0, GĐ 1, rồi `make up`, rồi `make check`.
+**Fast path:** Stage 0, Stage 1, then `make up`, then `make check`.
 
-Các lệnh bên dưới là bản gõ tay của những việc role làm, dùng để hiểu, để luyện thi và để tìm lỗi. Đừng trộn hai cách trên cùng một node khi đang làm dở.
+The commands below are the hand-typed version of what the roles do. Use them to understand the build, practise for the exam and find errors. Do not mix the two approaches on the same node while a build is in progress.
 
-### GĐ 0: Kiểm tra máy
+### Stage 0: Check the machine
 
 ```bash
-free -h                      # available nên từ 7 GiB
-df -h /                      # / còn ít nhất 50 GB
-ls -l /dev/kvm               # phải tồn tại
-id -nG | grep -w incus-admin # user có quyền dùng Incus
-incus storage list           # phải trống
-incus list                   # phải trống
-ip route | grep 10.20.0 || echo "dải mạng còn trống"
+free -h                      # available should be at least 7 GiB
+df -h /                      # / has at least 50 GB free
+ls -l /dev/kvm               # must exist
+id -nG | grep -w incus-admin # the user is allowed to use Incus
+incus storage list           # must be empty
+incus list                   # must be empty
+ip route | grep 10.20.0 || echo "network range is free"
 ```
 
-**Đạt khi:** mọi dòng đúng như ghi chú. Nếu Incus đã có pool hoặc VM, dừng lại và hỏi chủ máy.
+**Done when:** every line matches its comment. If Incus already has a pool or VMs, stop and ask the machine owner.
 
-### GĐ 1: Chuẩn bị host (sudo, chỉ một lần)
+### Stage 1: Prepare the host (sudo, once only)
 
-Chủ máy tự chạy trong terminal:
+The machine owner runs this in a terminal:
 
 ```bash
 sudo bash ~/kubernetes/scripts/host-prep.sh
 ```
 
-`ufw` đang bật nên mặc định chặn VM. Script chỉ mở DHCP, DNS và đường ra ngoài cho mạng `k8sbr0`. Chạy lại nhiều lần không sao.
+`ufw` is on, so it blocks the VMs by default. The script only opens DHCP, DNS and outbound traffic for the `k8sbr0` network. It is safe to run more than once.
 
-**Đạt khi:** `sudo ufw status` có ba dòng `k8sbr0`.
+**Done when:** `sudo ufw status` shows three `k8sbr0` lines.
 
-### GĐ 2: Pool, mạng và VM
+### Stage 2: Pool, network and VMs
 
-**2.1 Pool và mạng**
+**2.1 Pool and network**
 ```bash
 incus storage create default dir
 incus network create k8sbr0 \
@@ -253,7 +253,7 @@ incus network create k8sbr0 \
   ipv4.dhcp.ranges=10.20.0.50-10.20.0.150
 ```
 
-**2.2 SSH key riêng**
+**2.2 Dedicated SSH key**
 ```bash
 cd ~/kubernetes
 mkdir -p -m 700 .secrets
@@ -261,7 +261,7 @@ grep -qx '.secrets/' .gitignore 2>/dev/null || echo '.secrets/' >> .gitignore
 [ -f .secrets/id_ed25519 ] || ssh-keygen -t ed25519 -N '' -C k8s-lab -f .secrets/id_ed25519
 ```
 
-**2.3 Profile chung**
+**2.3 Shared profile**
 ```bash
 incus profile create k8s
 incus profile device add k8s root disk path=/ pool=default size=15GiB
@@ -275,9 +275,9 @@ package_update: true
 packages: [openssh-server]
 EOF
 ```
-Cloud-init cài SSH và thêm key cho user `ubuntu` ở lần khởi động đầu.
+Cloud-init installs SSH and adds the key for user `ubuntu` on first boot.
 
-**2.4 Tạo VM**
+**2.4 Create the VMs**
 ```bash
 while read -r name ip mem; do
   incus init images:ubuntu/noble/cloud "$name" --vm -p k8s \
@@ -290,7 +290,7 @@ w2 10.20.0.12 1536MiB
 EOF
 ```
 
-**2.5 Chờ và kiểm tra** (VM cần khoảng một phút để `incus exec` dùng được)
+**2.5 Wait and check** (a VM needs about a minute before `incus exec` works)
 ```bash
 for n in cp1 w1 w2; do incus exec "$n" -- cloud-init status --wait; done
 incus list
@@ -300,27 +300,27 @@ for i in 10 11 12; do
 done
 ```
 
-**Đạt khi:** 3 VM `RUNNING` đúng IP, SSH vào được, mỗi VM nhận được phản hồi HTTP từ Internet.
+**Done when:** the 3 VMs are `RUNNING` with the right IPs, SSH works, and each VM gets an HTTP response from the Internet.
 
-> `make vms` làm đúng GĐ 2 rồi dừng. Role: `incus_host`.
+> `make vms` does exactly Stage 2 and then stops. Role: `incus_host`.
 
-### GĐ 3: Chuẩn bị mọi node
+### Stage 3: Prepare every node
 
-Role: `base`, `containerd`, `kube_packages`.
+Roles: `base`, `containerd`, `kube_packages`.
 
-Chạy **trong từng VM** (`cp1`, `w1`, `w2`), sau khi `sudo -i`:
+Run this **inside each VM** (`cp1`, `w1`, `w2`), after `sudo -i`:
 
 ```bash
 set -euo pipefail
 
-# Tên API dùng chung
+# Shared API name
 grep -q k8s-api /etc/hosts || echo '10.20.0.10 k8s-api' >> /etc/hosts
 
-# Swap phải tắt
+# Swap must be off
 swapoff -a
 sed -i '/\sswap\s/s/^#*/#/' /etc/fstab
 
-# Module và sysctl cho mạng Pod
+# Modules and sysctl for the Pod network
 printf 'overlay\nbr_netfilter\n' > /etc/modules-load.d/k8s.conf
 modprobe overlay; modprobe br_netfilter
 cat > /etc/sysctl.d/k8s.conf <<'EOF'
@@ -330,7 +330,7 @@ net.ipv4.ip_forward = 1
 EOF
 sysctl --system >/dev/null
 
-# Kho gói
+# Package repositories
 apt-get update
 apt-get install -y ca-certificates curl gpg
 install -d -m 755 /etc/apt/keyrings
@@ -349,27 +349,27 @@ grep -q 'SystemdCgroup = true' /etc/containerd/config.toml
 systemctl enable containerd
 systemctl restart containerd
 
-# kubeadm, kubelet, kubectl; khoá phiên bản
+# kubeadm, kubelet, kubectl; hold the versions
 apt-get install -y kubelet=1.36.8-1.1 kubeadm=1.36.8-1.1 kubectl=1.36.8-1.1
 apt-mark hold kubelet kubeadm kubectl
 systemctl enable kubelet
 ```
 
-| Việc | Vì sao |
+| Action | Why |
 |---|---|
-| Tắt swap | Mặc định kubelet từ chối chạy khi có swap |
-| `br_netfilter`, `ip_forward` | Để gói tin giữa các Pod đi qua iptables và được chuyển tiếp |
-| `SystemdCgroup = true` | kubelet và containerd phải dùng chung cách quản lý tài nguyên |
-| Ghi lại `config.toml` | Bản đi kèm gói Docker tắt CRI, kubelet sẽ không kết nối được |
-| `apt-mark hold` | Tránh `apt upgrade` vô tình nâng cụm |
+| Turn swap off | By default kubelet refuses to run when swap is on |
+| `br_netfilter`, `ip_forward` | So that packets between Pods go through iptables and are forwarded |
+| `SystemdCgroup = true` | kubelet and containerd must manage resources the same way |
+| Rewrite `config.toml` | The one shipped with the Docker package disables CRI, so kubelet could not connect |
+| `apt-mark hold` | Prevents `apt upgrade` from upgrading the cluster by accident |
 
-**Đạt khi:** `containerd --version` là 2.x và `kubeadm version -o short` in `v1.36.8` trên cả 3 VM. kubelet khởi động lại liên tục lúc này là bình thường, vì chưa có cụm.
+**Done when:** `containerd --version` is 2.x and `kubeadm version -o short` prints `v1.36.8` on all 3 VMs. It is normal for kubelet to keep restarting at this point, because there is no cluster yet.
 
-### GĐ 4: Tạo control plane
+### Stage 4: Create the control plane
 
 Role: `control_plane`.
 
-**4.1 Trên `cp1`** (root)
+**4.1 On `cp1`** (root)
 ```bash
 kubeadm init \
   --kubernetes-version v1.36.8 \
@@ -378,7 +378,7 @@ kubeadm init \
   --pod-network-cidr 10.244.0.0/16
 ```
 
-**4.2 Cho user `ubuntu` trên `cp1` dùng `kubectl`**
+**4.2 Let user `ubuntu` on `cp1` use `kubectl`**
 ```bash
 mkdir -p /home/ubuntu/.kube
 cp /etc/kubernetes/admin.conf /home/ubuntu/.kube/config
@@ -392,22 +392,22 @@ kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/
 kubectl -n kube-system rollout status ds/calico-node --timeout=300s
 kubectl get nodes
 ```
-Không cần sửa dải IP trong file Calico: nó tự đọc từ cấu hình kubeadm.
+There is no need to edit the IP range in the Calico file: it reads it from the kubeadm configuration.
 
-**Đạt khi:** `cp1` là `Ready`, hai pod `coredns` là `Running`.
+**Done when:** `cp1` is `Ready` and both `coredns` pods are `Running`.
 
-### GĐ 5: Thêm worker và nối `kubectl` trên máy
+### Stage 5: Add the workers and connect `kubectl` on the host
 
-Role: `worker`, `kubeconfig`.
+Roles: `worker`, `kubeconfig`.
 
-**5.1 Lấy lệnh join trên `cp1`**
+**5.1 Get the join command on `cp1`**
 ```bash
 kubeadm token create --print-join-command
 ```
 
-**5.2 Chạy lệnh vừa in ra trên `w1` và `w2`** (root). Token hết hạn sau 24 giờ; hết hạn thì chạy lại 5.1.
+**5.2 Run the printed command on `w1` and `w2`** (root). The token expires after 24 hours; if it has expired, run 5.1 again.
 
-**5.3 Thêm context vào máy chủ**
+**5.3 Add the context to the host**
 ```bash
 cd ~/kubernetes
 umask 077
@@ -419,22 +419,22 @@ incus exec cp1 -- cat /etc/kubernetes/admin.conf |
       -e 's#https://k8s-api:6443#https://10.20.0.10:6443#' > .secrets/kubeconfig
 
 cp -a ~/.kube/config ~/.kube/config.bak.$(date +%Y%m%d%H%M%S)
-# File mới đứng trước để ghi đè mục incus-k8s cũ nếu cụm được dựng lại
+# The new file comes first so it overrides the old incus-k8s entry if the cluster was rebuilt
 KUBECONFIG=.secrets/kubeconfig:$HOME/.kube/config kubectl config view --flatten > .secrets/merged
 install -m 600 .secrets/merged ~/.kube/config && rm .secrets/merged
 kubectl config use-context incus-k8s
 kubectl config get-contexts
 ```
 
-**Đạt khi:** từ máy chủ, `kubectl get nodes` thấy 3 node `Ready`, và `admin@cka` vẫn còn trong danh sách context.
+**Done when:** from the host, `kubectl get nodes` shows 3 `Ready` nodes, and `admin@cka` is still in the list of contexts.
 
-### GĐ 6: Addon
+### Stage 6: Add-ons
 
 Role: `addons`.
 
-Chạy từ máy chủ, context `incus-k8s`.
+Run from the host, with context `incus-k8s`.
 
-**6.1 StorageClass mặc định**
+**6.1 Default StorageClass**
 ```bash
 kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.39/deploy/local-path-storage.yaml
 kubectl annotate sc local-path storageclass.kubernetes.io/is-default-class=true --overwrite
@@ -447,7 +447,7 @@ kubectl -n kube-system get deploy metrics-server -o yaml | grep -q kubelet-insec
 kubectl -n kube-system patch deploy metrics-server --type=json \
   -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 ```
-Cờ `--kubelet-insecure-tls` chỉ dùng cho lab, vì chứng chỉ kubelet do kubeadm tạo là tự ký.
+The `--kubelet-insecure-tls` flag is for labs only; it is needed because the kubelet certificates created by kubeadm are self-signed.
 
 **6.3 MetalLB**
 ```bash
@@ -467,42 +467,42 @@ spec:
   ipAddressPools: [lab]
 EOF
 ```
-Nếu lệnh cuối báo lỗi webhook, đợi một phút rồi chạy lại.
+If the last command reports a webhook error, wait a minute and run it again.
 
-**6.4 Gateway API và Traefik**
+**6.4 Gateway API and Traefik**
 ```bash
 kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
 helm upgrade --install traefik traefik --repo https://traefik.github.io/charts --version 43.3.1 \
   -n traefik --create-namespace --set providers.kubernetesGateway.enabled=true --wait
 ```
 
-**Đạt khi:**
+**Done when:**
 ```bash
 kubectl get sc                    # local-path (default)
-kubectl top nodes                 # có số liệu, có thể chờ 1-2 phút
-kubectl -n traefik get svc        # EXTERNAL-IP trong dải 10.20.0.200-220
+kubectl top nodes                 # shows numbers, may take 1-2 minutes
+kubectl -n traefik get svc        # EXTERNAL-IP in the range 10.20.0.200-220
 kubectl get gatewayclass          # ACCEPTED = True
 ```
 
-### GĐ 7: Nghiệm thu
+### Stage 7: Acceptance checks
 
-`make check` làm các kiểm tra dưới đây và báo `OK` hoặc `FAIL`.
+`make check` runs the checks below and reports `OK` or `FAIL`.
 
 ```bash
 kubectl get nodes -o wide
-kubectl get pods -A | grep -vE 'Running|Completed'    # chỉ còn dòng tiêu đề
+kubectl get pods -A | grep -vE 'Running|Completed'    # only the header line is left
 
 kubectl create ns smoke
 kubectl -n smoke create deploy web --image=nginx --replicas=4
 kubectl -n smoke expose deploy web --port=80
 kubectl -n smoke rollout status deploy/web --timeout=180s
-kubectl -n smoke get pods -o wide                     # pod nằm trên cả w1 và w2
+kubectl -n smoke get pods -o wide                     # pods are on both w1 and w2
 
-# DNS và mạng giữa các node: phải in "ok"
+# DNS and the network between nodes: must print "ok"
 kubectl -n smoke run t1 --rm -i --restart=Never --image=busybox -- \
   sh -c 'for i in 1 2 3 4 5 6 7 8; do wget -qO- -T 3 http://web >/dev/null || exit 1; done; echo ok'
 
-# NetworkPolicy: chặn hết rồi thử lại, lần này phải in "bi chan"
+# NetworkPolicy: block everything and try again, this time it must print "blocked"
 kubectl -n smoke apply -f - <<'EOF'
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -510,12 +510,12 @@ metadata: {name: deny-all}
 spec: {podSelector: {matchLabels: {app: web}}, policyTypes: [Ingress]}
 EOF
 kubectl -n smoke run t2 --rm -i --restart=Never --image=busybox -- \
-  sh -c 'wget -qO- -T 3 http://web >/dev/null && echo "LOI: khong chan" || echo "bi chan"'
+  sh -c 'wget -qO- -T 3 http://web >/dev/null && echo "ERROR: not blocked" || echo "blocked"'
 
 kubectl delete ns smoke
 ```
 
-Sau đó thử bật/tắt và chụp trạng thái sạch:
+Then test stop/start and take a snapshot of the clean state:
 ```bash
 incus stop w1 w2 cp1
 for n in cp1 w1 w2; do incus snapshot create "$n" clean-1.36; done
@@ -523,54 +523,54 @@ incus start cp1 w1 w2
 kubectl wait --for=condition=Ready node --all --timeout=300s
 ```
 
-**Đạt khi:**
-- Mọi kiểm tra trên đúng, và cụm tự hồi phục sau khi bật lại.
-- `make up` lần hai không thay đổi gì.
-- Khởi động lại máy chủ một lần: `incus list` cho thấy các VM vẫn `STOPPED`, `make start` chạy được.
+**Done when:**
+- All the checks above pass, and the cluster recovers on its own after being started again.
+- A second `make up` changes nothing.
+- After rebooting the host once: `incus list` shows the VMs still `STOPPED`, and `make start` works.
 
-## 6. Dùng hằng ngày
+## 6. Daily use
 
-| Muốn | Lệnh |
+| To | Command |
 |---|---|
-| Bật cụm và chờ sẵn sàng | `make start` |
-| Vào một node | `incus exec cp1 -- bash` hoặc SSH user `ubuntu` |
-| Tắt cụm | `make stop` |
-| Xem RAM, IP | `incus list` |
-| Xem chỗ còn trống | `df -h /` |
+| Start the cluster and wait until it is ready | `make start` |
+| Enter a node | `incus exec cp1 -- bash`, or SSH as user `ubuntu` |
+| Stop the cluster | `make stop` |
+| See RAM and IPs | `incus list` |
+| See the free space | `df -h /` |
 
-- **Tắt khi không dùng thì không ảnh hưởng máy:** không tốn RAM hay CPU, chỉ còn chiếm ổ cứng.
-- `make start` mất khoảng 1.5 phút, `make stop` khoảng 10 giây.
-- Ngay sau khi bật, pod hiện `Unknown`, `Error` hoặc `CrashLoopBackOff` trong khoảng một phút là bình thường. `make start` tự chờ qua lúc này; nếu bật bằng `incus start` thì phải tự chờ.
-- Tắt đúng lệnh rồi hãy tắt máy. Tránh `incus stop --force`, vì có thể làm hỏng etcd.
-- Chứng chỉ của kubeadm hết hạn sau 1 năm. Nâng cấp cụm sẽ tự gia hạn; hoặc chạy `kubeadm certs renew all` trên `cp1` rồi khởi động lại `cp1`.
+- **A stopped cluster does not slow the machine down:** it uses no RAM or CPU, only disk space.
+- `make start` takes about 1.5 minutes, `make stop` about 10 seconds.
+- Right after starting, it is normal for pods to show `Unknown`, `Error` or `CrashLoopBackOff` for about a minute. `make start` waits for this to pass; if you start with `incus start`, you have to wait yourself.
+- Stop the cluster properly before shutting the machine down. Avoid `incus stop --force`, because it can corrupt etcd.
+- kubeadm certificates expire after 1 year. Upgrading the cluster renews them automatically; or run `kubeadm certs renew all` on `cp1`, then restart `cp1`.
 
-### Snapshot và khôi phục
+### Snapshots and restore
 
-Luôn chụp và khôi phục **cả 3 VM cùng lúc, khi đã tắt**. Nếu chỉ khôi phục một node, trạng thái cụm sẽ lệch nhau.
+Always snapshot and restore **all 3 VMs together, while they are stopped**. If you restore only one node, the cluster state will be inconsistent.
 
 ```bash
-# Chụp
+# Take a snapshot
 make stop && make snapshot NAME=clean-1.36 && make start
 
-# Khôi phục (mất mọi thay đổi sau lúc chụp)
+# Restore (loses every change made after the snapshot)
 make stop && make restore NAME=clean-1.36 && make start
 
-# Xoá snapshot cũ để lấy lại chỗ
+# Delete an old snapshot to get the space back
 for n in cp1 w1 w2; do incus snapshot delete "$n" clean-1.36; done
 ```
 
-## 7. Bài luyện CKA
+## 7. CKA exercises
 
-Chụp snapshot trước mỗi bài, làm xong thì khôi phục.
+Take a snapshot before each exercise and restore it when you finish.
 
-### Bài 1: Tự dựng cụm
-Tạo VM trống bằng GĐ 2, rồi tự gõ GĐ 3 đến GĐ 5, chỉ mở tài liệu kubernetes.io.
+### Exercise 1: Build the cluster yourself
+Create empty VMs with Stage 2, then type Stages 3 to 5 yourself, with only the kubernetes.io documentation open.
 
-### Bài 2: Nâng cấp 1.36 lên 1.37
+### Exercise 2: Upgrade 1.36 to 1.37
 
-Bắt đầu từ snapshot `clean-1.36`. Khi cụm đang ở 1.36, đừng chạy `make cluster`: code đã khai báo 1.37.4.
+Start from snapshot `clean-1.36`. While the cluster is on 1.36, do not run `make cluster`: the code already declares 1.37.4.
 
-Trên `cp1` (root):
+On `cp1` (root):
 ```bash
 curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key | gpg --dearmor --yes -o /etc/apt/keyrings/kubernetes.gpg
 sed -i 's#/v1.36/#/v1.37/#' /etc/apt/sources.list.d/kubernetes.list
@@ -584,74 +584,74 @@ systemctl daemon-reload && systemctl restart kubelet
 kubectl --kubeconfig /etc/kubernetes/admin.conf uncordon cp1
 ```
 
-Sau đó lần lượt `w1`, rồi `w2`:
-1. Trên worker: đổi kho gói và nâng `kubeadm` như trên, rồi chạy `kubeadm upgrade node`.
-2. Từ máy chủ: `kubectl drain w1 --ignore-daemonsets --delete-emptydir-data`.
-3. Trên worker: nâng `kubelet`, `kubectl`, rồi khởi động lại kubelet.
-4. Từ máy chủ: `kubectl uncordon w1`.
+Then `w1`, followed by `w2`:
+1. On the worker: switch the package repository and upgrade `kubeadm` as above, then run `kubeadm upgrade node`.
+2. From the host: `kubectl drain w1 --ignore-daemonsets --delete-emptydir-data`.
+3. On the worker: upgrade `kubelet` and `kubectl`, then restart kubelet.
+4. From the host: `kubectl uncordon w1`.
 
-`kubectl get nodes` phải hiện v1.37.4 ở cả 3 node. Sau đó khôi phục `clean-1.37` để luyện tiếp.
+`kubectl get nodes` must show v1.37.4 on all 3 nodes. Afterwards, restore `clean-1.37` to continue practising.
 
-### Bài 3: Control plane nhiều node (HA)
+### Exercise 3: Multi-node control plane (HA)
 
-Làm tay: role `control_plane` chỉ hỗ trợ một node, đừng thêm `cp2`, `cp3` vào `inventory.py`.
+Do this by hand: the `control_plane` role supports only one node, so do not add `cp2` or `cp3` to `inventory.py`.
 
-1. Tắt worker để đủ RAM: `incus stop w1 w2`. Ba control plane cần khoảng 7.5 GiB.
-2. Tạo `cp2` (10.20.0.13) và `cp3` (10.20.0.14) như bước 2.4, mỗi VM 2560 MiB; làm GĐ 3 cho cả hai, dùng đúng phiên bản cụm đang chạy.
-3. Trên `cp1`: `kubeadm init phase upload-certs --upload-certs` để lấy certificate key (có hạn 2 giờ), và `kubeadm token create --print-join-command`.
-4. Trên `cp2`, rồi `cp3`: chạy lệnh join, thêm `--control-plane --certificate-key <KEY>`.
-5. Xong thì gỡ từng node, `cp3` trước: chạy `kubeadm reset` **trên node đó** (để rút khỏi etcd), rồi `kubectl delete node cp3`, rồi xoá VM. Lặp lại với `cp2`.
+1. Stop the workers to free enough RAM: `incus stop w1 w2`. Three control planes need about 7.5 GiB.
+2. Create `cp2` (10.20.0.13) and `cp3` (10.20.0.14) as in step 2.4, with 2560 MiB each; do Stage 3 on both, using the same version as the running cluster.
+3. On `cp1`: run `kubeadm init phase upload-certs --upload-certs` to get the certificate key (valid for 2 hours), and `kubeadm token create --print-join-command`.
+4. On `cp2`, then `cp3`: run the join command with `--control-plane --certificate-key <KEY>` added.
+5. When finished, remove the nodes one at a time, `cp3` first: run `kubeadm reset` **on that node** (so it leaves etcd), then `kubectl delete node cp3`, then delete the VM. Repeat with `cp2`.
 
-> **Giới hạn:** `k8s-api` vẫn trỏ cố định vào `cp1`, nên tắt `cp1` là mất đường vào API. Muốn chuyển dự phòng thật thì cần thêm kube-vip hoặc HAProxy.
-> Ở bài này **không** khôi phục riêng `cp1` bằng snapshot khi `cp2`, `cp3` còn trong etcd.
+> **Limitation:** `k8s-api` still points only to `cp1`, so stopping `cp1` cuts off access to the API. Real failover needs kube-vip or HAProxy as well.
+> In this exercise, do **not** restore `cp1` alone from a snapshot while `cp2` and `cp3` are still in etcd.
 
-### Bài 4: Sao lưu và khôi phục etcd
-Chụp dữ liệu bằng `etcdctl snapshot save`, xoá thử một namespace, rồi khôi phục bằng `etcdutl snapshot restore`.
+### Exercise 4: Back up and restore etcd
+Save the data with `etcdctl snapshot save`, delete a namespace as a test, then restore with `etcdutl snapshot restore`.
 
-### Bài 5: Tự làm hỏng rồi sửa
-- Dừng kubelet trên `w1`.
-- Sửa sai một dòng trong `/etc/kubernetes/manifests/kube-apiserver.yaml`.
-- Đổi sai địa chỉ server trong `/etc/kubernetes/kubelet.conf`.
-- Đưa CoreDNS về 0 replica.
+### Exercise 5: Break it, then fix it
+- Stop kubelet on `w1`.
+- Put a mistake in one line of `/etc/kubernetes/manifests/kube-apiserver.yaml`.
+- Change the server address in `/etc/kubernetes/kubelet.conf` to a wrong one.
+- Scale CoreDNS to 0 replicas.
 
-### Đối chiếu với đề cương CKA (v1.37)
+### Mapping to the CKA curriculum (v1.37)
 
-| Phần | Tỷ trọng | Cụm này hỗ trợ bằng |
+| Domain | Weight | How this cluster supports it |
 |---|---|---|
-| Troubleshooting | 30% | Bài 5, metrics-server |
-| Kiến trúc, cài đặt, cấu hình | 25% | Bài 1 đến 4, Helm |
-| Service và mạng | 20% | Calico, MetalLB, Traefik, Gateway API, CoreDNS |
-| Workload và lập lịch | 15% | 2 worker, metrics-server cho HPA |
-| Lưu trữ | 10% | local-path-provisioner |
+| Troubleshooting | 30% | Exercise 5, metrics-server |
+| Architecture, installation, configuration | 25% | Exercises 1 to 4, Helm |
+| Services and networking | 20% | Calico, MetalLB, Traefik, Gateway API, CoreDNS |
+| Workloads and scheduling | 15% | 2 workers, metrics-server for HPA |
+| Storage | 10% | local-path-provisioner |
 
-## 8. Xử lý sự cố
+## 8. Troubleshooting
 
-| Hiện tượng | Kiểm tra | Cách sửa |
+| Symptom | Check | Fix |
 |---|---|---|
-| VM không có IP | `incus list`, `sudo ufw status` | Chạy lại ba dòng `ufw` ở GĐ 1 |
-| VM có IP nhưng không ra Internet | `incus exec w1 -- curl -I https://pkgs.k8s.io` | Kiểm tra `ufw route`; Docker cũng có thể chặn FORWARD; thử tắt VPN Cloudflare WARP |
-| Pool lỗi sau khi mở máy | `incus storage list` | `sudo systemctl restart incus`, xem `journalctl -u incus` |
-| VM không khởi động | `incus info cp1 --show-log`, `free -h` | Thường do thiếu RAM: đóng bớt tab trình duyệt |
-| SSH báo `Too many authentication failures` | `ssh-add -l` có nhiều key | Thêm `-o IdentitiesOnly=yes` như ở bước 2.5 |
-| Node `NotReady` | `journalctl -u kubelet -n 50` trên node đó | Xem containerd, swap và Calico |
-| `kubeadm init` treo ở bước chờ API | `crictl ps -a`, `crictl logs <id>` (cài `cri-tools` trước, node chưa có sẵn) | Thường do sai cgroup hoặc CRI trong `config.toml` |
-| Mọi worker `NotReady` sau khi chuyển VM sang pool khác (`incus move`, `incus copy`) | `getent hosts k8s-api` trên từng node | Incus ghi lại `/etc/hosts` ở lần bật đầu. Thêm lại dòng `10.20.0.10 k8s-api` trên cả ba node |
-| Node mới join không thấy API | `getent hosts k8s-api` | Thêm lại dòng trong `/etc/hosts` |
-| `EXTERNAL-IP` là `<pending>` | `kubectl -n metallb-system get pods,ipaddresspool` | Áp dụng lại phần cấu hình ở 6.3 |
-| `/` gần đầy | `df -h /`, `incus snapshot list cp1` | Xoá snapshot cũ **trước khi** đầy; đầy ổ có thể làm hỏng VM và cả máy chủ |
+| A VM has no IP | `incus list`, `sudo ufw status` | Run the three `ufw` lines from Stage 1 again |
+| A VM has an IP but no Internet access | `incus exec w1 -- curl -I https://pkgs.k8s.io` | Check `ufw route`; Docker can also block FORWARD; try turning off the Cloudflare WARP VPN |
+| The pool fails after the machine boots | `incus storage list` | `sudo systemctl restart incus`, then look at `journalctl -u incus` |
+| A VM does not start | `incus info cp1 --show-log`, `free -h` | Usually not enough RAM: close some browser tabs |
+| SSH reports `Too many authentication failures` | `ssh-add -l` lists many keys | Add `-o IdentitiesOnly=yes` as in step 2.5 |
+| A node is `NotReady` | `journalctl -u kubelet -n 50` on that node | Look at containerd, swap and Calico |
+| `kubeadm init` hangs while waiting for the API | `crictl ps -a`, `crictl logs <id>` (install `cri-tools` first, the nodes do not have it) | Usually a wrong cgroup or CRI setting in `config.toml` |
+| All workers are `NotReady` after moving the VMs to another pool (`incus move`, `incus copy`) | `getent hosts k8s-api` on each node | Incus rewrites `/etc/hosts` on the first start. Add the line `10.20.0.10 k8s-api` back on all three nodes |
+| A newly joined node cannot find the API | `getent hosts k8s-api` | Add the line back to `/etc/hosts` |
+| `EXTERNAL-IP` is `<pending>` | `kubectl -n metallb-system get pods,ipaddresspool` | Apply the configuration in 6.3 again |
+| `/` is almost full | `df -h /`, `incus snapshot list cp1` | Delete old snapshots **before** it fills up; a full disk can corrupt the VMs and the host itself |
 
-Muốn làm lại kubeadm trên một node: chạy `kubeadm reset -f`, xoá `/etc/cni/net.d`, rồi khởi động lại VM. Nếu có snapshot thì khôi phục snapshot nhanh và sạch hơn.
+To redo kubeadm on a node: run `kubeadm reset -f`, delete `/etc/cni/net.d`, then restart the VM. If you have a snapshot, restoring it is faster and cleaner.
 
-## 9. Gỡ sạch
+## 9. Complete removal
 
-**Xoá vĩnh viễn cụm và mọi snapshot. Phải được chủ máy xác nhận.**
+**This permanently deletes the cluster and every snapshot. The machine owner must confirm first.**
 
 ```bash
-incus list      # xem lại, chỉ xoá đúng các VM của cụm này
+incus list      # check again, delete only this cluster's VMs
 incus delete --force cp1 w1 w2
 incus profile delete k8s
 incus image list
-incus image delete <FINGERPRINT>      # lặp lại cho từng image của cụm
+incus image delete <FINGERPRINT>      # repeat for each of the cluster's images
 incus network delete k8sbr0
 incus storage delete default
 kubectl config delete-context incus-k8s
@@ -659,30 +659,30 @@ kubectl config delete-cluster incus-k8s
 kubectl config delete-user incus-k8s-admin
 ```
 
-Phần sudo, chỉ chạy khi `incus storage list` đã trống:
+The sudo part, to run only when `incus storage list` is empty:
 ```bash
 sudo ufw delete allow in on k8sbr0 to any port 67 proto udp
 sudo ufw delete allow in on k8sbr0 to any port 53
 sudo ufw route delete allow in on k8sbr0
 ```
 
-## 10. Bảng tiến độ
+## 10. Progress
 
-| Giai đoạn | Trạng thái | Ngày | Ghi chú |
+| Stage | Status | Date | Notes |
 |---|---|---|---|
-| Xoá kind, dọn Docker | Xong | 23/12/2026 | `/home` còn trống 60 GB |
-| Dọn `/` (cần sudo) | Chưa chạy | | Không bắt buộc để dựng cụm |
-| Khởi tạo project, viết code | Xong | 23/12/2026 | |
-| GĐ 0: Kiểm tra máy | Xong | 23/12/2026 | |
-| GĐ 1: Chuẩn bị host | Xong | 23/12/2026 | Chủ máy tự chạy |
-| GĐ 2: Pool, mạng, VM | Xong | 23/12/2026 | Khoảng 2 phút |
-| GĐ 3 đến 5: Cài cụm | Xong | 23/12/2026 | Khoảng 3.5 phút, 3 node v1.36.8 |
-| GĐ 6: Addon | Xong | 23/12/2026 | Khoảng 1.5 phút, Traefik ở 10.20.0.200 |
-| GĐ 7: Nghiệm thu | Gần xong | 23/12/2026 | Snapshot `clean-1.36`; còn thử khởi động lại máy chủ |
+| Remove kind, clean up Docker | Done | 23/12/2026 | `/home` has 60 GB free |
+| Clean up `/` (needs sudo) | Not run | | Not required to build the cluster |
+| Create the project, write the code | Done | 23/12/2026 | |
+| Stage 0: Check the machine | Done | 23/12/2026 | |
+| Stage 1: Prepare the host | Done | 23/12/2026 | Run by the machine owner |
+| Stage 2: Pool, network, VMs | Done | 23/12/2026 | About 2 minutes |
+| Stages 3 to 5: Install the cluster | Done | 23/12/2026 | About 3.5 minutes, 3 nodes on v1.36.8 |
+| Stage 6: Add-ons | Done | 23/12/2026 | About 1.5 minutes, Traefik at 10.20.0.200 |
+| Stage 7: Acceptance checks | Almost done | 23/12/2026 | Snapshot `clean-1.36`; the host reboot test is left |
 
-## Nguồn
+## Sources
 
-- [Incus: driver dir](https://linuxcontainers.org/incus/docs/main/reference/storage_dir/), [Incus: firewall và Docker](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/)
-- [Container runtime](https://kubernetes.io/docs/setup/production-environment/container-runtimes/), [Nâng cấp kubeadm](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/), [HA với kubeadm](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/)
-- [Yêu cầu của Calico](https://docs.tigera.io/calico/latest/getting-started/kubernetes/requirements)
-- [Đề cương CKA](https://github.com/cncf/curriculum), [Phiên bản dùng trong kỳ thi](https://docs.linuxfoundation.org/tc-docs/certification/tips-cka-and-ckad)
+- [Incus: dir driver](https://linuxcontainers.org/incus/docs/main/reference/storage_dir/), [Incus: firewall and Docker](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/)
+- [Container runtimes](https://kubernetes.io/docs/setup/production-environment/container-runtimes/), [Upgrading kubeadm](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/), [HA with kubeadm](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/)
+- [Calico requirements](https://docs.tigera.io/calico/latest/getting-started/kubernetes/requirements)
+- [CKA curriculum](https://github.com/cncf/curriculum), [Versions used in the exam](https://docs.linuxfoundation.org/tc-docs/certification/tips-cka-and-ckad)
