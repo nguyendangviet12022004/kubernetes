@@ -17,4 +17,10 @@ def kube_packages():
     ]
     apt.packages(name="Install Kubernetes packages", packages=packages)
     apt.hold(name="Hold Kubernetes packages", packages=packages)
-    systemd.service(name="Enable kubelet", service="kubelet", running=None, enabled=True)
+    # None leaves the run state to kubeadm; pyinfra supports it but its type hint omits it
+    systemd.service(
+        name="Enable kubelet",
+        service="kubelet",
+        running=None,  # pyright: ignore[reportArgumentType]
+        enabled=True,
+    )
